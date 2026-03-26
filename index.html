@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Progress & Preservation - Reading Reorder Game</title>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #cbd5e1; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-fadeIn { animation: fadeIn 0.5s ease-out forwards; }
+    </style>
+</head>
+<body class="bg-slate-100">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // --- 設定區：請在此處填入您的 Google Apps Script URL ---
+        const DATABASE_URL = "在此處貼上你的部署網址";
+
+        const App = () => {
+            const [studentName, setStudentName] = useState("");
+            const [isStarted, setIsStarted] = useState(false);
+
+            const initialSections = [
+                { id: 'sec1', defaultLabel: 'Core Concept: Identity', sentences: [
+                    { id: 's1-1', text: 'Cultural heritage gives us precious glimpses of life in the past and therefore adds to our own sense of identity.', order: 1 },
+                    { id: 's1-2', text: 'Despite this, our traditional view of progress has often been "out with the old, in with the new."', order: 2 },
+                    { id: 's1-3', text: "It is necessary that development take place, of course, but this doesn't have to come at the cost of destroying ancient treasures that can never be replaced.", order: 3 },
+                ]},
+                { id: 'sec2a', defaultLabel: 'Abu Simbel: Crisis', sentences: [
+                    { id: 's2a-1', text: "An example of this took place in 1959, when the construction of the Aswan High Dam endangered the future of Egypt's precious Abu Simbel temples.", order: 1 },
+                    { id: 's2a-2', text: 'The proposed construction project would enable this North African country to control the annual flooding of the Nile.', order: 2 },
+                    { id: 's2a-3', text: 'However, an artificial lake would be formed as a result, and the Abu Simbel temples would then be submerged.', order: 3 },
+                    { id: 's2a-4', text: 'Though Egypt has an abundance of historic sites, many felt that no part of its rich and unique cultural heritage should be lost.', order: 4 },
+                ]},
+                { id: 'sec2b', defaultLabel: 'Abu Simbel: Action', sentences: [
+                    { id: 's2b-1', text: 'After a UNESCO-led campaign, it was concluded that the temples would be transported to higher ground.', order: 1 },
+                    { id: 's2b-2', text: 'In order to accomplish this challenging task, the Egyptian government decided that the sacred structures would be cut into 16,000 huge blocks.', order: 2 },
+                    { id: 's2b-3', text: 'These were then moved and reassembled at a site situated 65 meters higher up and 180 meters further back from the water.', order: 3 },
+                    { id: 's2b-4', text: 'In the end, the temples were saved from being drowned, and Egypt was spared the loss of these historic treasures.', order: 4 },
+                ]},
+                { id: 'sec3a', defaultLabel: 'Kaohsiung Station: Dilemma', sentences: [
+                    { id: 's3a-1', text: "Taiwan's southern port city of Kaohsiung once faced a similar problem and also had to figure out how a priceless old structure could be preserved.", order: 1 },
+                    { id: 's3a-2', text: 'Kaohsiung was in need of a new underground metro and railway system to relieve traffic congestion and promote urban development.', order: 2 },
+                    { id: 's3a-3', text: 'The only problem was that for the underground system to be built, the decades-old Kaohsiung Railway Station would need to be demolished.', order: 3 },
+                    { id: 's3a-4', text: 'Since the train station held many precious memories for local residents, it was crucial that the authorities act quickly to save it.', order: 4 },
+                ]},
+                { id: 'sec3b', defaultLabel: 'Kaohsiung Station: Success', sentences: [
+                    { id: 's3b-1', text: 'Urgent meetings were held, and plans for moving the old building were discussed.', order: 1 },
+                    { id: 's3b-2', text: 'Experts suggested that the structure be moved as a whole.', order: 2 },
+                    { id: 's3b-3', text: 'Enormous wooden tracks were built, and then the 3,500-ton building was raised up and made to slide along these tracks to its new location at a speed of six meters per day.', order: 3 },
+                    { id: 's3b-4', text: 'All in all, it took 17 days to move the building to its new location.', order: 4 },
+                    { id: 's3b-5', text: 'The rescue mission stayed on track, and both the station and the fond memories of local people were successfully preserved.', order: 5 },
+                ]},
+                { id: 'sec4', defaultLabel: 'Conclusion: Balance', sentences: [
+                    { id: 's4-1', text: "As these two examples demonstrate, we don't always have to clear out the old to make way for the new.", order: 1 },
+                    { id: 's4-2', text: 'After all, when it comes to development and cultural preservation, a balance that allows the two to exist side by side can be struck.', order: 2 },
+                    { id: 's4-3', text: "Whether it's possible to preserve our heritage and still see progress simply depends on how much thought and effort we're willing to put in.", order: 3 },
+                ]}
+            ];
+
+            const [sections] = useState(initialSections);
+            const [labels, setLabels] = useState(initialSections.reduce((acc, sec) => ({ ...acc, [sec.id]: sec.defaultLabel }), {}));
+            const [shuffledSentences, setShuffledSentences] = useState([]);
+            const [userPlacements, setUserPlacements] = useState({});
+            const [isEditingLabels, setIsEditingLabels] = useState(false);
+            const [sectionFeedback, setSectionFeedback] = useState({});
+
+            useEffect(() => {
+                if (typeof lucide !== 'undefined' && lucide.createIcons) {
+                    lucide.createIcons();
+                }
+            });
+
+            const shuffleArray = (array) => {
+                let currentIndex = array.length, randomIndex;
+                const newArray = [...array];
+                while (currentIndex !== 0) {
+                    randomIndex = Math.floor(Math.random() * currentIndex);
+                    currentIndex--;
+                    [newArray[currentIndex], newArray[randomIndex]] = [newArray[randomIndex], newArray[currentIndex]];
+                }
+                if (newArray.length > 1 && JSON.stringify(newArray.map(i => i.order)) === JSON.stringify(array.map(i => i.order))) {
+                    return shuffleArray(array);
+                }
+                return newArray;
+            };
+
+            const initGame = () => {
+                const allShuffled = initialSections.map(sec => ({
+                    sectionId: sec.id,
+                    sentences: shuffleArray(sec.sentences)
+                }));
+                setShuffledSentences(allShuffled);
+                setUserPlacements({});
+                setSectionFeedback({});
+            };
+
+            useEffect(() => { initGame(); }, []);
+
+            const handleDrop = (sectionId, orderIndex, sentence) => {
+                setUserPlacements(prev => ({ ...prev, [`${sectionId}-${orderIndex}`]: sentence }));
+                setSectionFeedback(prev => { const next = { ...prev }; delete next[sectionId]; return next; });
+            };
+
+            const checkSection = async (sectionId) => {
+                const section = sections.find(s => s.id === sectionId);
+                let results = {};
+                let allCorrect = true;
+                let anyMissing = false;
+
+                section.sentences.forEach((_, idx) => {
+                    const placed = userPlacements[`${sectionId}-${idx}`];
+                    if (!placed) { anyMissing = true; allCorrect = false; }
+                    else {
+                        const isCorrect = placed.order === (idx + 1);
+                        results[idx] = isCorrect ? 'correct' : 'wrong';
+                        if (!isCorrect) allCorrect = false;
+                    }
+                });
+
+                const status = anyMissing ? 'incomplete' : (allCorrect ? 'correct' : 'wrong');
+                setSectionFeedback(prev => ({ ...prev, [sectionId]: { status, results } }));
+
+                if (!anyMissing && DATABASE_URL !== "在此處貼上你的部署網址") {
+                    const score = `${Object.values(results).filter(v => v === 'correct').length}/${section.sentences.length}`;
+                    try {
+                        fetch(DATABASE_URL, {
+                            method: "POST",
+                            mode: "no-cors",
+                            body: JSON.stringify({
+                                name: studentName,
+                                section: labels[sectionId],
+                                status: allCorrect ? "全對" : "有誤",
+                                score: score
+                            })
+                        });
+                    } catch (e) { console.error("傳送失敗", e); }
+                }
+            };
+
+            const removePlacement = (key, sectionId) => {
+                setUserPlacements(prev => { const next = { ...prev }; delete next[key]; return next; });
+                setSectionFeedback(prev => { const next = { ...prev }; delete next[sectionId]; return next; });
+            };
+
+            if (!isStarted) {
+                return (
+                    <div className="h-screen flex items-center justify-center bg-indigo-600 p-4">
+                        <div className="bg-white p-8 rounded-3xl shadow-2xl w-full max-w-md animate-fadeIn text-center">
+                            <div className="w-20 h-20 bg-indigo-100 rounded-full flex items-center justify-center mx-auto mb-6 text-indigo-600">
+                                <i data-lucide="user-plus" className="w-10 h-10"></i>
+                            </div>
+                            <h1 className="text-2xl font-black text-slate-800 mb-2">學生練習登入</h1>
+                            <p className="text-slate-500 text-sm mb-8">請輸入您的姓名或座號以開始紀錄</p>
+                            <input
+                                type="text"
+                                placeholder="例如：1號 王小明"
+                                className="w-full border-2 border-slate-100 rounded-xl p-4 mb-6 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-50 outline-none transition-all text-center font-bold text-lg"
+                                value={studentName}
+                                onChange={(e) => setStudentName(e.target.value)}
+                            />
+                            <button
+                                onClick={() => studentName.trim() && setIsStarted(true)}
+                                className="w-full bg-indigo-600 text-white py-4 rounded-xl font-black text-lg hover:bg-indigo-700 shadow-lg shadow-indigo-200 active:scale-[0.98] transition-all"
+                            >
+                                開始挑戰
+                            </button>
+                        </div>
+                    </div>
+                );
+            }
+
+            return (
+                <div className="h-screen bg-slate-100 flex flex-col font-sans text-slate-800 overflow-hidden">
+                    <header className="bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between z-50 h-16 shrink-0">
+                        <div className="flex items-center gap-3">
+                            <div className="p-2 bg-indigo-600 rounded-lg text-white">
+                                <i data-lucide="book-open" className="w-5 h-5 block"></i>
+                            </div>
+                            <div>
+                                <h1 className="text-lg font-bold text-slate-900 leading-tight">Progress & Preservation</h1>
+                                <p className="text-[10px] text-indigo-500 font-black uppercase tracking-widest">Player: {studentName}</p>
+                            </div>
+                        </div>
+                        <div className="flex gap-2">
+                            <button onClick={() => setIsEditingLabels(!isEditingLabels)} className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-xs font-bold transition ${isEditingLabels ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`}>
+                                {isEditingLabels ? "Save" : "Edit Labels"}
+                            </button>
+                            <button onClick={initGame} className="flex items-center gap-2 px-3 py-1.5 bg-slate-100 text-slate-600 rounded-md text-xs font-bold hover:bg-slate-200 transition">
+                                Reset
+                            </button>
+                        </div>
+                    </header>
+
+                    <div className="flex-1 flex overflow-hidden">
+                        <aside className="w-80 bg-white border-r border-slate-200 flex flex-col shadow-lg z-40 h-full">
+                            <div className="p-4 border-b border-slate-100 bg-slate-50">
+                                <h2 className="text-xs font-black text-slate-500 uppercase flex items-center gap-2 tracking-wider">Sentence Bank</h2>
+                            </div>
+                            <div className="flex-1 overflow-y-auto p-4 space-y-6 custom-scrollbar">
+                                {shuffledSentences.map(group => (
+                                    <div key={group.sectionId} className="space-y-2 bg-slate-50/50 p-3 rounded-xl border border-slate-100">
+                                        <div className="flex items-center justify-between px-1 mb-2">
+                                            <span className="text-[10px] font-black text-indigo-600 uppercase tracking-widest bg-indigo-100 px-2 py-0.5 rounded">
+                                                {labels[group.sectionId].split(':')[0]}
+                                            </span>
+                                        </div>
+                                        {group.sentences.map(s => {
+                                            const isUsed = Object.values(userPlacements).some(p => p.id === s.id);
+                                            return (
+                                                <div key={s.id} draggable={!isUsed}
+                                                    onDragStart={(e) => { e.dataTransfer.setData('sentence', JSON.stringify(s)); e.dataTransfer.setData('sourceSection', group.sectionId); }}
+                                                    className={`p-3 rounded-lg border text-[12px] leading-relaxed transition-all ${isUsed ? 'bg-slate-100 text-slate-300 border-slate-100 italic opacity-50' : 'bg-white border-slate-200 shadow-sm hover:border-indigo-400 cursor-grab active:cursor-grabbing'}`}>
+                                                    {s.text}
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                ))}
+                            </div>
+                        </aside>
+
+                        <main className="flex-1 overflow-auto bg-slate-50 h-full custom-scrollbar">
+                            <div className="p-12 min-w-max flex items-center">
+                                <div className="flex-shrink-0 mr-24 relative">
+                                    <div className="bg-indigo-600 text-white px-8 py-6 rounded-2xl shadow-xl border-4 border-white z-10 relative text-center">
+                                        <h2 className="text-sm font-black uppercase tracking-[0.2em] mb-1 opacity-80 text-indigo-200">Main Topic</h2>
+                                        <div className="text-xl font-black whitespace-nowrap">Progress & Preservation</div>
+                                    </div>
+                                </div>
+
+                                <div className="flex flex-col space-y-8 py-10">
+                                    {sections.map((section) => {
+                                        const feedback = sectionFeedback[section.id] || { status: 'none', results: {} };
+                                        return (
+                                            <div key={section.id} className="flex items-center gap-6 group">
+                                                <div className="w-[580px] rounded-2xl border-2 transition-all shadow-md overflow-hidden bg-white hover:border-indigo-300">
+                                                    <div className={`px-5 py-3 border-b flex justify-between items-center bg-slate-50`}>
+                                                        {isEditingLabels ? (
+                                                            <input
+                                                                type="text"
+                                                                value={labels[section.id]}
+                                                                onChange={(e) => setLabels(prev => ({ ...prev, [section.id]: e.target.value }))}
+                                                                className="flex-1 mr-2 text-xs font-black text-slate-700 uppercase border border-indigo-200 rounded-lg px-2 py-1 outline-none focus:ring-2 focus:ring-indigo-200"
+                                                            />
+                                                        ) : (
+                                                            <h3 className="text-xs font-black text-slate-700 uppercase">{labels[section.id]}</h3>
+                                                        )}
+                                                        <button onClick={() => checkSection(section.id)} className="px-3 py-1 rounded-lg text-[9px] font-black bg-indigo-600 text-white uppercase tracking-widest shrink-0">Submit</button>
+                                                    </div>
+                                                    <div className="p-5 space-y-3">
+                                                        {section.sentences.map((_, idx) => {
+                                                            const key = `${section.id}-${idx}`;
+                                                            const placed = userPlacements[key];
+                                                            const result = feedback.results[idx];
+                                                            return (
+                                                                <div key={idx} onDragOver={(e) => e.preventDefault()}
+                                                                    onDrop={(e) => {
+                                                                        const s = JSON.parse(e.dataTransfer.getData('sentence'));
+                                                                        if (e.dataTransfer.getData('sourceSection') === section.id) handleDrop(section.id, idx, s);
+                                                                    }}
+                                                                    className={`min-h-[3.2rem] rounded-xl border-2 border-dashed flex items-center px-4 py-2 text-[12px] relative ${placed ? 'border-transparent bg-slate-50' : 'border-slate-100 bg-slate-50/30'}`}>
+                                                                    <div className="absolute -left-3 bg-white border border-slate-200 w-6 h-6 rounded-lg flex items-center justify-center text-[10px] font-black">{idx + 1}</div>
+                                                                    {placed ? (
+                                                                        <div className="flex items-center gap-3 w-full">
+                                                                            <p className="flex-1">{placed.text}</p>
+                                                                            <button type="button" onClick={() => removePlacement(key, section.id)} className="p-1 text-slate-300 hover:text-rose-500" aria-label="移除句子">
+                                                                                <i data-lucide="rotate-ccw" className="w-3 h-3 block"></i>
+                                                                            </button>
+                                                                            {result === 'correct' && <span className="text-emerald-500">✔</span>}
+                                                                            {result === 'wrong' && <span className="text-rose-500">✘</span>}
+                                                                        </div>
+                                                                    ) : <span className="text-slate-300 italic w-full text-center">Drop here...</span>}
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        </main>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
